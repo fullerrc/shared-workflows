@@ -1,0 +1,59 @@
+name: Compute Next Version
+
+on:
+  workflow_call:
+    inputs:
+      release-branches:
+        description: Names of branches intended for release
+        type: string
+        required: false
+        default: "master"
+
+permissions:
+  contents: write
+
+jobs:
+  next-version:
+    runs-on: ubuntu-latest
+    outputs:
+      next_version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Determine Tag Prefix
+        id: version-prefix
+        env:
+          RELEASE_BRANCHES_CSV: ${{ inputs.release-branches }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          BRANCH_NAME=$(git branch --show-current | tr -d '\n')
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          PREFIX=$(python3 << 'PYEOF'
+          from os import environ
+          r_branches = environ['RELEASE_BRANCHES_CSV'].split(',')
+          print('' if environ['BRANCH_NAME'] in r_branches else \
+                  f"pr-{os.environ['PR_NUM']}-{os.environ['SHORT_SHA']-")
+          PYEOF
+          )
+          echo "prefix=${PREFIX}" >> "$GITHUB_OUTPUT"
+      - name: Compute Next Version
+        id: version
+        env:
+          VERSION_PREFIX: ${{ steps.version-prefix.output.prefix }}
+        run: |
+          git fetch --tags
+          VERSION=$(python3 <<'PYEOF'
+          import subprocess, re
+          tags_out = subprocess.check_output(['git', 'tag'], text=True).strip()
+          tags = [t for t in tags_out.split('\n') if t]
+          versions = []
+          for tag in tags:
+            m = re.match(r'^(\d+)\.(\d+)\.(\d+)$', tag)
+            if m:
+              versions.append(tuple(int(x) for x in m.groups()))
+          if versions:
+            latest = max(versions)
+            print(f'{latest[0]}.{latest[1]}.{latest[2]+1}')
+          else:
+            print('0.0.1')
+          PYEOF
+          )
+          echo "version=${VERSION_PREFIX}${VERSION}" >> "$GITHUB_OUTPUT"

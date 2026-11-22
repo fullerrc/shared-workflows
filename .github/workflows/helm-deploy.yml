@@ -1,0 +1,136 @@
+name: Helm Deploy
+
+on:
+  workflow_call:
+    inputs:
+      release-name:
+        description: Name of release
+        type: string
+        required: true
+      namespace:
+        description: Target namespace
+        type: string
+        required: true
+      chart-location:
+        description: Relative location of the chart
+        type: string
+        required: true
+      environment:
+        description: Target environment
+        type: string
+        required: true
+      image:
+        description: Image to deploy
+        type: string
+        required: true
+      image-tag:
+        description: Image tag to deploy
+        type: string
+        required: true
+
+    secrets:
+      KUBE_CONFIG:
+        description: kubeconfig for the target cluster, raw or base64-encode
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+
+      - name: Resolve deployment target
+        id: target
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          NAMESPACE_INPUT: ${{ inputs.namespace }}
+          CHART_LOCATION: ${{ inputs.chart-location }}
+        run: |
+          VALUES_FILE="${CHART_LOCATION}/values.${ENVIRONMENT}.yaml"
+          if [ ! -f "$VALUES_FILE" ]; then
+            echo "No values file found for environment ${ENVIRONMENT}." >&2
+            exit 1
+          fi
+          {
+            echo "values-file=${VALUES_FILE}"
+            echo "namespace=${NAMESPACE_INPUT:-}"
+          } >> $GITHUB_OUTPUT
+
+      - name: Validate chart
+        env:
+          VALUES_FILE: ${{ steps.target.outputs.values-file }}
+          RELEASE_NAME: ${{ inputs.release-name }}
+          CHART_LOCATION: ${{ inputs.chart-location }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+        run: |
+          echo "$VALUES_FILE"
+          helm lint "$CHART_LOCATION/" -f "$VALUES_FILE"
+          helm template "${RELEASE_NAME}" "$CHART_LOCATION" \
+            -f "$VALUES_FILE" \
+            --set image.tag="$IMAGE_TAG" > /dev/null
+          echo "Chart renders cleanly for ${VALUES_FILE} at tag ${IMAGE_TAG}"
+      - name: Configure kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          KUBECONFIG_FILE="${RUNNER_TEMP}/kubeconfig"
+          umask 077
+          if printf '%s' "$KUBE_CONFIG" | base64 -d > "$KUBECONFIG_FILE" 2>/dev/null \
+            && grep -q 'apiVersion' "$KUBECONFIG_FILE"; then
+            echo "Using base64-decoded kubeconfig"
+          else
+            printf '%s' "$KUBE_CONFIG" > "$KUBECONFIG_FILE"
+          fi
+          if ! grep -1 'apiVersion' "$KUBECONFIG_FILE"; then
+            echo "KUBE_CONFIG does not look like a kubeconfig" >&2
+            exit 1
+          fi
+          echo "KUBECONFIG=${KUBECONFIG_FILE}" >> "$GITHUB_ENV"
+
+      - name: helm upgrade --install
+        env:
+          VALUES_FILE: ${{ steps.target.outputs.values-file }}
+          NAMESPACE: ${{ steps.target.outputs.namespace }}
+          RELEASE_NAME: ${{ inputs.release-name }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+          CHART_LOCATION: ${{ inputs.chart-location }}
+        run: |
+          helm upgrade --install "$RELEASE_NAME" "$CHART_LOCATION" \
+            --namespace "$NAMESPACE" \
+            -f "$VALUES_FILE" \
+            --set image.tag="$IMAGE_TAG" \
+            --rollback-on-failure \
+            --wait \
+            --timeout 5m
+      - name: Summary
+        if: always()
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          NAMESPACE: ${{ steps.target.outputs.namespace }}
+          RELEASE_NAME: ${{ inputs.release-name }}
+          IMAGE: ${{ inputs.image }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "#### Deployment ${OUTCOME}"
+            echo ""
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Environment | \`${ENVIRONMENT}\` |"
+            echo "| Namespace | \`${NAMESPACE}\` |"
+            echo "| Image | \`${IMAGE}:${IMAGE_TAG}\` |"
+            echo "| Release | \`${RELEASE_NAME}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
