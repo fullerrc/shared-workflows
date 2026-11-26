@@ -8,9 +8,10 @@ on:
         type: string
         required: false
         default: "master"
-
-permissions:
-  contents: write
+    outputs:
+      next_version:
+        description: The computed next version
+        value: ${{ jobs.next-version.outputs.next_version }}
 
 jobs:
   next-version:
@@ -18,26 +19,27 @@ jobs:
     outputs:
       next_version: ${{ steps.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v7
       - name: Determine Tag Prefix
         id: version-prefix
         env:
           RELEASE_BRANCHES_CSV: ${{ inputs.release-branches }}
           PR_NUM: ${{ github.event.pull_request.number }}
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
-          BRANCH_NAME=$(git branch --show-current | tr -d '\n')
-          SHORT_SHA=$(git rev-parse --short HEAD)
+          export SHORT_SHA=$(git rev-parse --short HEAD)
           PREFIX=$(python3 << 'PYEOF'
           from os import environ
           r_branches = environ['RELEASE_BRANCHES_CSV'].split(',')
           print('' if environ['BRANCH_NAME'] in r_branches else \
-                  f"pr-{os.environ['PR_NUM']}-{os.environ['SHORT_SHA']-")
+                  f"pr-{environ['PR_NUM']}-{environ['SHORT_SHA']}-")
           PYEOF
           )
           echo "prefix=${PREFIX}" >> "$GITHUB_OUTPUT"
       - name: Compute Next Version
         id: version
         env:
-          VERSION_PREFIX: ${{ steps.version-prefix.output.prefix }}
+          VERSION_PREFIX: ${{ steps.version-prefix.outputs.prefix }}
         run: |
           git fetch --tags
           VERSION=$(python3 <<'PYEOF'
@@ -56,4 +58,5 @@ jobs:
             print('0.0.1')
           PYEOF
           )
+          echo "version=${VERSION_PREFIX}${VERSION}"
           echo "version=${VERSION_PREFIX}${VERSION}" >> "$GITHUB_OUTPUT"

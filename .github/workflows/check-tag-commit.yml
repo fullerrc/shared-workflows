@@ -1,0 +1,76 @@
+name: Check tag-commit workflow
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  calculate-version-prefix:
+    name: Calculate version prefix
+    runs-on: ubuntu-latest
+    outputs:
+      prefix: "${{ steps.create-prefix.outputs.prefix }}"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create prefix
+        id: create-prefix
+        run: |
+          echo "prefix=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+  tag-commit:
+    uses: ./.github/workflows/tag-commit.yml
+    needs:
+      - calculate-version-prefix
+    with:
+      next-version: "0.6.7-${{ needs.calculate-version-prefix.outputs.prefix }}"
+  check-tag:
+    name: Check for pushed tag
+    runs-on: ubuntu-latest
+    outputs:
+      check-tag-result: "${{ steps.validate-ushed-tag.outputs.result }}"
+    needs:
+      - calculate-version-prefix
+      - tag-commit
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Validate pushed tag
+        id: validate-pushed-tag
+        env:
+          NEXT_VERSION: "0.6.7-${{ needs.calculate-version-prefix.outputs.prefix }}"
+        run: |          
+          git fetch --tags
+          RESULT=$(python3 <<'PYEOF'
+          from subprocess import check_output
+          from os import environ
+          expected_tag = f"{environ['NEXT_VERSION']}"
+          tags_out = check_output(['git', 'tag'], text=True).strip()
+          tags = [t for t in tags_out.split('\n') if t and t == expected_tag]
+          if len(tags) == 1:
+            print('PASS')
+          else:
+            print('FAIL')
+          PYEOF
+          )
+          echo "result=${RESULT}" >> "$GITHUB_OUTPUT"
+          echo "result=${RESULT}"
+      - name: Clean Up Test Tag
+        id: clean-up-test-tag
+        env:
+          NEXT_VERSION: "0.6.7-${{ needs.calculate-version-prefix.outputs.prefix }}"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@user.noreply.github.com"
+          git tag -d "${NEXT_VERSION}"
+          git push --delete origin "${NEXT_VERSION}"
+      - name: Validate success
+        id: validate-success
+        env:
+          RESULT: ${{ steps.validate-pushed-tag.outputs.result }}
+        run: |
+          if [[ "$RESULT" != "PASS" ]]; then
+            exit 1;
+          fi
+

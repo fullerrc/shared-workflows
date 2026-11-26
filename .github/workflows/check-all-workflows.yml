@@ -1,0 +1,14 @@
+name: Check All Workflows
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: write
+jobs:
+  check-tag-commit:
+    uses: ./.github/workflows/check-tag-commit.yml
+  check-compute-next-version:
+    needs:
+      - check-tag-commit
+    uses: ./.github/workflows/check-compute-next-version.yml
