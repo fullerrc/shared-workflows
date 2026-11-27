@@ -31,6 +31,9 @@ on:
       KUBE_CONFIG:
         description: kubeconfig for the target cluster, raw or base64-encode
         required: true
+      REPOSITORY_REF:
+        description: Reference to the used image repo
+        required: true
 
 permissions:
   contents: read
@@ -103,13 +106,17 @@ jobs:
           VALUES_FILE: ${{ steps.target.outputs.values-file }}
           NAMESPACE: ${{ steps.target.outputs.namespace }}
           RELEASE_NAME: ${{ inputs.release-name }}
+          IMAGE: ${{ inputs.image }}
           IMAGE_TAG: ${{ inputs.image-tag }}
           CHART_LOCATION: ${{ inputs.chart-location }}
+          REPOSITORY: ${{ secrets.REPOSITORY_REF }}
         run: |
           helm upgrade --install "$RELEASE_NAME" "$CHART_LOCATION" \
             --namespace "$NAMESPACE" \
             -f "$VALUES_FILE" \
             --set image.tag="$IMAGE_TAG" \
+            --set image.name="$IMAGE" \
+            --set image.repository="$REPOSITORY" \
             --rollback-on-failure \
             --wait \
             --timeout 5m
