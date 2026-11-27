@@ -1,0 +1,60 @@
+name: check-compute-next-version.yml
+on:
+  workflow_call:
+
+jobs:
+  get-latest-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      latest-tag: ${{ steps.get-latest.outputs.latest-tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Latest Tag
+        id: get-latest
+        run: |
+          git fetch --tags
+          VERSION=$(python3 <<'PYEOF'
+          import subprocess, re
+          tags_out = subprocess.check_output(['git', 'tag'], text=True).strip()
+          tags = [t for t in tags_out.split('\n') if t]
+          versions = []
+          for tag in tags:
+            m = re.match(r'^(\d+)\.(\d+)\.(\d+)$', tag)
+            if m:
+              versions.append(tuple(int(x) for x in m.groups()))
+          if versions:
+            latest = max(versions)
+            print(f'{latest[0]}.{latest[1]}.{latest[2]}')
+          else:
+            print('0.0.0')
+          PYEOF
+          )
+          echo "latest-tag=${VERSION}" >> $GITHUB_OUTPUT
+  compute-next-version-release-branch:
+    uses: ./.github/workflows/compute-next-version.yml
+    with:
+      release-branches: ${{ github.head_ref }}
+  check-next-version:
+    name: Check next version
+    runs-on: ubuntu-latest
+    outputs:
+      RESULT: ${{ steps.check-next-version.outputs.result }}
+    needs:
+      - get-latest-tag
+      - compute-next-version-release-branch
+    steps:
+      - name: Check next version
+        id: check-next-version
+        env:
+          LATEST_TAG: ${{ needs.get-latest-tag.outputs.latest-tag }}
+          COMPUTED_NEXT_VERSION: ${{ needs.compute-next-version-release-branch.outputs.next_version }}
+        run: |
+          LATEST_TAG_NEXT=$(python3 <<'PYEOF'
+          from os import environ
+          latest_tag_parts = environ['LATEST_TAG'].split('.')
+          print(".".join(latest_tag_parts[:2]) + "." + str(int(latest_tag_parts[2]) + 1))
+          PYEOF
+          )
+          if [[ "$LATEST_TAG_NEXT" != "$COMPUTED_NEXT_VERSION" ]]; then
+            exit 1;
+          fi
