@@ -31,8 +31,8 @@ on:
       KUBE_CONFIG:
         description: kubeconfig for the target cluster, raw or base64-encode
         required: true
-      REPOSITORY_REF:
-        description: Reference to the used image repo
+      REGISTRY_REF:
+        description: Reference to the used image registry
         required: true
 
 permissions:
