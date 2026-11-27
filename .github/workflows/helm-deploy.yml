@@ -27,7 +27,6 @@ on:
         description: Image tag to deploy
         type: string
         required: true
-
     secrets:
       KUBE_CONFIG:
         description: kubeconfig for the target cluster, raw or base64-encode
