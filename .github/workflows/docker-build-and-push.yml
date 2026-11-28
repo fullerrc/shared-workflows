@@ -57,5 +57,5 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           secrets: |
-            MVN_REPO_USER: ${{ secrets.MVN_REPO_USER }}
-            MVN_REPO_PASSWORD: ${{ secrets.MVN_REPO_PASSWORD }}
+            MVN_REPO_USER=${{ secrets.MVN_REPO_USER }}
+            MVN_REPO_PASSWORD=${{ secrets.MVN_REPO_PASSWORD }}
