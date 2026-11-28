@@ -26,6 +26,12 @@ on:
       REGISTRY_PASSWORD:
         description: Registry password
         required: true
+      MVN_REPO_USER:
+        description: Optional username for mvn repo used
+        required: false
+      MVN_REPO_PASSWORD:
+        description: Optional password for mvn repo used
+        required: false
 
 jobs:
   build-and-push:
