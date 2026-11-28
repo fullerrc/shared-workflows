@@ -56,3 +56,6 @@ jobs:
             ${{ startsWith(github.ref, 'refs/heads/') && contains(format(',{0},', inputs.release-branches), format(',{0},', github.ref_name)) && format('{0}{1}:latest', secrets.REGISTRY_REF, inputs.image) || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          secrets: |
+            MVN_REPO_USER: ${{ secrets.MVN_REPO_USER }}
+            MVN_REPO_PASSWORD: ${{ secrets.MVN_REPO_PASSWORD }}
