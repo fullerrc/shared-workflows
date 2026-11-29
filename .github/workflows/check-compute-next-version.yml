@@ -33,7 +33,7 @@ jobs:
   compute-next-version-release-branch:
     uses: ./.github/workflows/compute-next-version.yml
     with:
-      release-branches: ${{ github.head_ref }}
+      release-branches: ${{ github.head_ref || github.ref_name }}
   check-next-version:
     name: Check next version
     runs-on: ubuntu-latest
