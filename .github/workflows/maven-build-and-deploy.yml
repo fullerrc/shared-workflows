@@ -43,6 +43,7 @@ jobs:
         env:
           REPO_USER: ${{ secrets.REPO_USER }}
           REPO_PASS: ${{ secrets.REPO_PASS }}
+          VERSION_SUFFIX: ${{ github.ref != 'refs/heads/master' && '-SNAPSHOT' || '' }}
         run: |
-          mvn --batch-mode versions:set -DnewVersion=${{ inputs.next-version }}
+          mvn --batch-mode versions:set -DnewVersion="${{ inputs.next-version }}${VERSION_SUFFIX}"
           mvn --batch-mode -DskipTests deploy
