@@ -1,0 +1,48 @@
+name: maven-build-and-deploy.yml
+on:
+  workflow_call:
+    inputs:
+      next-version:
+        type: string
+        required: true
+    secrets:
+      REPO_USER:
+        required: true
+      REPO_PASS:
+        required: true
+      REPO_REF:
+        required: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+      - name: Build with Maven
+        run: mvn --batch-mode --update-snapshots verify
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+          server-id: ${{ secrets.REPO_REF }}
+          server-username-env-var: 'REPO_USER'
+          server-password-env-var: 'REPO_PASS'
+      - name: Deploy versioned jar
+        env:
+          REPO_USER: ${{ secrets.REPO_USER }}
+          REPO_PASS: ${{ secrets.REPO_PASS }}
+        run: |
+          mvn --batch-mode versions:set -DnewVersion=${{ inputs.next-version }}
+          mvn --batch-mode -DskipTests deploy
