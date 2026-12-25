@@ -32,6 +32,9 @@ on:
       MVN_REPO_PASSWORD:
         description: Optional password for mvn repo used
         required: false
+      NPM_TOKEN:
+        description: Optional token for the private npm registry
+        required: false
 
 jobs:
   build-and-push:
@@ -62,3 +65,4 @@ jobs:
           secrets: |
             MVN_REPO_USER=${{ secrets.MVN_REPO_USER }}
             MVN_REPO_PASSWORD=${{ secrets.MVN_REPO_PASSWORD }}
+            NPM_TOKEN=${{ secrets.NPM_TOKEN }}
