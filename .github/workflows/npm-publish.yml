@@ -2,7 +2,7 @@ name: NPM Publish
 on:
   workflow_call:
     inputs:
-      next-tag:
+      next-version:
         type: string
         required: true
     secrets:
