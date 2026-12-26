@@ -24,7 +24,7 @@ jobs:
           registry-url: "${{ secrets.NPM_REGISTRY_URL }}"
           scope: '@mdnpm'
       - name: Override version
-        run: npm pkg set version="${{ inputs.next-tag }}"
+        run: npm pkg set version="${{ inputs.next-version }}"
       - run: npm ci
       - run: npm publish
         env:
