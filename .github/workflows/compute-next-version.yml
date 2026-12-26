@@ -20,26 +20,28 @@ jobs:
       next_version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Determine Tag Prefix
-        id: version-prefix
+      - name: Determine Version Suffix
+        id: version-suffix
         env:
           RELEASE_BRANCHES_CSV: ${{ inputs.release-branches }}
           PR_NUM: ${{ github.event.pull_request.number }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          export SHORT_SHA=$(git rev-parse --short HEAD)
-          PREFIX=$(python3 << 'PYEOF'
+          # Hyphens, not dots: an all-digit SHA with a leading zero is an invalid semver identifier
+          SUFFIX=$(python3 << 'PYEOF'
           from os import environ
           r_branches = environ['RELEASE_BRANCHES_CSV'].split(',')
+          build = f"pr-{environ['PR_NUM']}" if environ['PR_NUM'] else 'dev'
           print('' if environ['BRANCH_NAME'] in r_branches else \
-                  f"pr-{environ['PR_NUM']}-{environ['SHORT_SHA']}-")
+                  f"-{build}-{environ['COMMIT_SHA'][:7]}")
           PYEOF
           )
-          echo "prefix=${PREFIX}" >> "$GITHUB_OUTPUT"
+          echo "suffix=${SUFFIX}" >> "$GITHUB_OUTPUT"
       - name: Compute Next Version
         id: version
         env:
-          VERSION_PREFIX: ${{ steps.version-prefix.outputs.prefix }}
+          VERSION_SUFFIX: ${{ steps.version-suffix.outputs.suffix }}
         run: |
           git fetch --tags
           VERSION=$(python3 <<'PYEOF'
@@ -58,5 +60,5 @@ jobs:
             print('0.0.1')
           PYEOF
           )
-          echo "version=${VERSION_PREFIX}${VERSION}"
-          echo "version=${VERSION_PREFIX}${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}${VERSION_SUFFIX}"
+          echo "version=${VERSION}${VERSION_SUFFIX}" >> "$GITHUB_OUTPUT"

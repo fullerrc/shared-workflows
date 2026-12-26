@@ -26,6 +26,14 @@ jobs:
       - name: Override version
         run: npm pkg set version="${{ inputs.next-version }}"
       - run: npm ci
-      - run: npm publish
+      - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ inputs.next-version }}
+        run: |
+          # Prerelease versions need an explicit dist-tag so they never become "latest"
+          if [[ "$VERSION" == *-* ]]; then
+            npm publish --tag pr
+          else
+            npm publish
+          fi
